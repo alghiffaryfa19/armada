@@ -41,6 +41,7 @@ case "$model" in
     "Retroid Pocket Nova") profile=retroid-pocket-nova ;;
     "Retroid Pocket Duo") profile=retroid-pocket-duo ;;
     "Retroid Pocket Duo Lite Plus") profile=retroid-pocket-duo-lite-plus ;;
+    "Xiaomi Pad 6S Pro"*) profile=sm8550-xiaomi-sheng ;;
     *) profile= ;;
 esac
 

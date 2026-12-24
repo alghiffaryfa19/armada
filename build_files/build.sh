@@ -27,5 +27,8 @@ run_step ./52-configure-os-release.sh
 run_step ./55-generate-initramfs.sh
 run_step ./60-set-default-target.sh
 run_step ./70-cleanup.sh
+if [[ "${ARMADA_DEVICE:-default}" == "sm8550-xiaomi-sheng" ]]; then
+    run_step ./72-sheng-packages.sh
+fi
 run_step ./78-chunk-layers.sh
 run_step ./80-finalize-update-state.sh

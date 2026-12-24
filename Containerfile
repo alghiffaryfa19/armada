@@ -139,6 +139,7 @@ COPY system_files /system_files/
 
 FROM ${BASE_IMAGE} AS armada-rootfs
 ARG ARMADA_VERSION=unknown
+ARG ARMADA_DEVICE=default
 LABEL org.opencontainers.image.version="${ARMADA_VERSION}"
 
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
@@ -186,7 +187,7 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,dst=/tmp \
     mkdir -p /usr/lib/armada && \
     printf '%s\n' "${ARMADA_VERSION}" >/usr/lib/armada/version && \
-    /ctx/build_files/build.sh
+    ARMADA_DEVICE="${ARMADA_DEVICE}" /ctx/build_files/build.sh
 
 RUN bootc container lint
 
