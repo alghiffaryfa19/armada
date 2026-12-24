@@ -68,6 +68,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
 dnf5 -y download --destdir="${WORK}/rpms" \
+    --arch=aarch64,noarch \
     --disablerepo='*' \
     --enablerepo="${COPR_SHENG_ID}" \
     xiaomi-sheng-firmware sheng-sensors sheng-device-support
@@ -75,7 +76,7 @@ dnf5 -y download --destdir="${WORK}/rpms" \
 unpack_rpm() {
     local pattern="$1" dest="$2"
     local rpm_file
-    rpm_file=$(find "${WORK}/rpms" -maxdepth 1 -name "${pattern}" | head -1)
+    rpm_file=$(find "${WORK}/rpms" -maxdepth 1 -name "${pattern}" ! -name '*.src.rpm' | head -1)
     [ -n "${rpm_file}" ] || { echo "ERROR: missing downloaded RPM matching ${pattern}" >&2; exit 1; }
     mkdir -p "${dest}"
     ( cd "${dest}" && rpm2cpio "${rpm_file}" | cpio -idmu --quiet )
