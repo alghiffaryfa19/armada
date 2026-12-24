@@ -26,7 +26,7 @@ on:
       publish_release:
         description: "Publish split images to a GitHub Release"
         type: boolean
-        default: false
+        default: true
   workflow_call:
     inputs:
       container_ref:
@@ -101,7 +101,7 @@ jobs:
           overwrite: true
 
       - name: Split rootfs.img for GitHub Release
-        if: ${{ inputs.publish_release }}
+        if: ${{ inputs.publish_release == true || inputs.publish_release == 'true' }}
         run: |
           set -euxo pipefail
           cd output
@@ -121,7 +121,7 @@ jobs:
           sha256sum rootfs.img.part.* > SHA256SUMS.parts
 
       - name: Publish GitHub Release
-        if: ${{ inputs.publish_release }}
+        if: ${{ inputs.publish_release == true || inputs.publish_release == 'true' }}
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: sheng-flashable-${{ inputs.root_partition }}

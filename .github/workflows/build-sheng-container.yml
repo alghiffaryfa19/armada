@@ -50,7 +50,7 @@ on:
       publish_release:
         description: "Publish flashable export to a GitHub Release"
         type: boolean
-        default: false
+        default: true
 
 env:
   IMAGE_NAME: "${{ github.event.repository.name }}"
@@ -349,7 +349,7 @@ jobs:
   flashable:
     name: Export sheng flashable images
     needs: container
-    if: inputs.export_flashable
+    if: ${{ inputs.export_flashable == true || inputs.export_flashable == 'true' }}
     permissions:
       contents: write
       packages: read
