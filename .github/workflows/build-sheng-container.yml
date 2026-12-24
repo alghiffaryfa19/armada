@@ -295,6 +295,8 @@ jobs:
             command -v "$t" >/dev/null || need="$need $t"
           done
           [ -z "$need" ] || { sudo apt-get update && sudo apt-get install -y $need; }
+          sudo mkdir -p /etc/containers/containers.conf.d
+          printf '[engine]\nruntime = "runc"\n' | sudo tee /etc/containers/containers.conf.d/99-runc.conf >/dev/null
 
       - name: Write package refs
         env:
@@ -302,14 +304,16 @@ jobs:
           KERNEL_REF: ${{ needs.kernel.outputs.kernel_ref }}
         run: |
           set -euo pipefail
+          [ -n "${KERNEL_REF}" ] || { echo "::error::KERNEL_REF is empty"; exit 1; }
           {
-            printf '%s' "${BUILD_ARGS}"
+            printf '%s\n' "${BUILD_ARGS}"
             printf 'KERNEL_REF=%s\n' "${KERNEL_REF}"
-          } > "${RUNNER_TEMP}/package-refs.env"
+          } | grep -v '^$' > "${RUNNER_TEMP}/package-refs.env"
           expected=$(grep -c '^ARG [A-Z0-9_]*_REF$' Containerfile)
-          got=$(grep -c '_REF=' "${RUNNER_TEMP}/package-refs.env")
+          got=$(grep -c '^[A-Z0-9_]*_REF=' "${RUNNER_TEMP}/package-refs.env")
           [ "${expected}" -eq "${got}" ] || {
             echo "::error::Containerfile expects ${expected} package refs, got ${got}"
+            cat "${RUNNER_TEMP}/package-refs.env"
             exit 1
           }
           cat "${RUNNER_TEMP}/package-refs.env"
