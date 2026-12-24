@@ -68,10 +68,9 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
 dnf5 -y download --destdir="${WORK}/rpms" \
-    --arch=aarch64,noarch \
     --disablerepo='*' \
     --enablerepo="${COPR_SHENG_ID}" \
-    xiaomi-sheng-firmware sheng-sensors sheng-device-support
+    xiaomi-sheng-firmware.noarch sheng-sensors.noarch sheng-device-support.aarch64
 
 unpack_rpm() {
     local pattern="$1" dest="$2"
