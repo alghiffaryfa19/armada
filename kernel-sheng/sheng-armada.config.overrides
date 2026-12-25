@@ -103,3 +103,7 @@ CONFIG_WIREGUARD=m
 
 # ============== Gunyah watchdog ==============
 CONFIG_GUNYAH_WATCHDOG=m
+
+# ============== sheng 7.3.4 board drivers ==============
+CONFIG_HID_NANOSIC_WN8030=m
+CONFIG_QCOM_TEE=m

@@ -244,8 +244,14 @@ STEAM
 chmod 0755 /usr/bin/steam-now
 
 # ---- 5. Enable sheng services and relax SELinux for container export --------
+# Armada masks adsprpcd.service for handhelds using hexagonrpcd/armada-ssc;
+# sheng uses fastrpc's adsprpcd (rootpd) + adsprpcd-sensorspd while keeping
+# adsprpcd_audiopd masked.
+systemctl unmask adsprpcd.service || true
+
 for unit in \
     var-mnt-persist.mount \
+    adsprpcd.service \
     qbootctl.service \
     sheng-wlan.service \
     bootmac-fix-bluetooth.service \
