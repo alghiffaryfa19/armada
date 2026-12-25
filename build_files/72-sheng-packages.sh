@@ -104,6 +104,10 @@ if [ -f "${WORK}/sensors/usr/share/qcom/conf.d/sheng.yaml" ]; then
     install -Dm0644 "${WORK}/sensors/usr/share/qcom/conf.d/sheng.yaml" \
         /usr/share/hexagon-dsp/conf.d/sheng.yaml
 fi
+# sheng.yaml sets DSP_LIBRARY_PATH="/sm8550/Xiaomi/sheng/", which libadsprpc
+# resolves under /usr/share/hexagon-dsp/.
+mkdir -p /usr/share/hexagon-dsp/sm8550
+ln -sfn /usr/share/qcom/sm8550/Xiaomi /usr/share/hexagon-dsp/sm8550/Xiaomi
 # Start adsprpcd-sensorspd on udev hotplug instead of blocking multi-user.target.
 install -d /usr/lib/systemd/system/adsprpcd-sensorspd.service.d
 cat > /usr/lib/systemd/system/adsprpcd-sensorspd.service.d/10-nonblocking.conf <<'EOF'
@@ -141,6 +145,15 @@ EOF
 # Do not block ath12k_wifi7 loading if var-mnt-persist.mount fails.
 sed -i 's|^RequiresMountsFor=/mnt/persist|Wants=var-mnt-persist.mount\nAfter=var-mnt-persist.mount|' \
     /usr/lib/systemd/system/sheng-wlan.service
+
+# hid_nanosic_wn8030 probes during initramfs before nanosic/MCU_Upgrade.bin is
+# available on the real rootfs; reload it before starting xiaomi_devauth.
+install -d /usr/lib/systemd/system/sheng-devauth.service.d
+cat > /usr/lib/systemd/system/sheng-devauth.service.d/20-load-nanosic.conf <<'EOF'
+[Service]
+ExecStartPre=-/usr/sbin/modprobe -r hid_nanosic_wn8030
+ExecStartPre=/usr/sbin/modprobe hid_nanosic_wn8030
+EOF
 # Create /mnt/persist, /odm, and /mnt/vendor symlinks at boot via tmpfiles.d so bootc container lint stays clean.
 cat > /usr/lib/tmpfiles.d/sheng-paths.conf <<'EOF'
 d /var/mnt/persist 0755 root root -
