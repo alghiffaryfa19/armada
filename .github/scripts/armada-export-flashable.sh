@@ -91,6 +91,11 @@ EOF
     chmod 0755 "${MNT}/usr/bin/${svc}"
 done
 
+# Disable OSTree/ESP-only units that do not apply to a plain ext4 rootfs.
+for unit in armada-update-reserve.service armada-bootimg-sync.service armada-esp-rename.service; do
+    rm -f "${MNT}/etc/systemd/system/multi-user.target.wants/${unit}"
+done
+
 if [ -f "${MNT}/etc/selinux/config" ]; then
     sed -i 's/^SELINUX=enforcing/SELINUX=permissive/' "${MNT}/etc/selinux/config"
 fi

@@ -6,7 +6,7 @@ Xiaomi Android Bootloader (ABL). No U-Boot, OpenABL, or UEFI ESP is needed.
 ## Architecture
 
 - **Kernel (`kernel-sheng/`)**: Built from `alghiffaryfa19/sm8550-mainline`
-  (`sheng-7.2.2` by default) with LLVM/clang, `sm8550.config`,
+  (`sheng-7.3.4` by default) with LLVM/clang, `sm8550.config`,
   `fix-nanosic-key-repeat.patch`, and `sheng-armada.config.overrides`.
 - **Device packages (`build_files/72-sheng-packages.sh`)**: Installs Fedora
   device packages from the `a0d8c926/sheng-fedora-packages` and

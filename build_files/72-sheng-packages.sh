@@ -97,6 +97,15 @@ if [ -f "${WORK}/sensors/usr/share/qcom/conf.d/sheng.yaml" ]; then
     install -Dm0644 "${WORK}/sensors/usr/share/qcom/conf.d/sheng.yaml" \
         /usr/share/hexagon-dsp/conf.d/sheng.yaml
 fi
+# Start adsprpcd-sensorspd on udev hotplug instead of blocking multi-user.target.
+install -d /usr/lib/systemd/system/adsprpcd-sensorspd.service.d
+cat > /usr/lib/systemd/system/adsprpcd-sensorspd.service.d/10-nonblocking.conf <<'EOF'
+[Unit]
+JobTimeoutSec=10s
+EOF
+cat > /usr/lib/udev/rules.d/82-sheng-adsprpcd-sensorspd.rules <<'EOF'
+ACTION=="add", SUBSYSTEM=="misc", KERNEL=="fastrpc-adsp", TAG+="systemd", ENV{SYSTEMD_WANTS}+="adsprpcd-sensorspd.service"
+EOF
 
 unpack_rpm "sheng-device-support-*.rpm" "${WORK}/support"
 # Armada disables getty@tty1 so armada-splash and gamescope own tty1.
@@ -105,12 +114,16 @@ cp -a "${WORK}/support/usr/." /usr/
 if [ -d "${WORK}/support/etc" ]; then
     cp -a "${WORK}/support/etc/." /etc/
 fi
-# Create /odm and /mnt/vendor symlinks at boot via tmpfiles.d so bootc container lint stays clean.
+# Do not block ath12k_wifi7 loading if mnt-persist.mount fails.
+sed -i 's/^RequiresMountsFor=\/mnt\/persist/Wants=mnt-persist.mount\nAfter=mnt-persist.mount/' \
+    /usr/lib/systemd/system/sheng-wlan.service
+# Create /mnt/persist, /odm, and /mnt/vendor symlinks at boot via tmpfiles.d so bootc container lint stays clean.
 cat > /usr/lib/tmpfiles.d/sheng-paths.conf <<'EOF'
+d /var/mnt/persist 0755 root root -
 d /odm/etc/sensors 0755 root root -
 L+ /odm/etc/sensors/config - - - - /usr/share/qcom/sm8550/Xiaomi/sheng/config
-d /mnt/vendor 0755 root root -
-L+ /mnt/vendor/persist - - - - /mnt/persist
+d /var/mnt/vendor 0755 root root -
+L+ /var/mnt/vendor/persist - - - - /mnt/persist
 d /var/lib/kbd-backlight 0755 root root -
 EOF
 
@@ -124,6 +137,14 @@ set -e
 GADGET=/sys/kernel/config/usb_gadget/armada
 up() {
     modprobe libcomposite || true
+    mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config || true
+    local udc=""
+    for _ in $(seq 15); do
+        udc=$(ls /sys/class/udc 2>/dev/null | head -1 || true)
+        [ -n "$udc" ] && break
+        sleep 1
+    done
+    [ -n "$udc" ] || { echo "armada-usbgadget: no UDC found" >&2; return 1; }
     mkdir -p "$GADGET"
     echo 0x1d6b > "$GADGET/idVendor"
     echo 0x0104 > "$GADGET/idProduct"
@@ -133,10 +154,14 @@ up() {
     mkdir -p "$GADGET/configs/c.1/strings/0x409"
     echo armada > "$GADGET/configs/c.1/strings/0x409/configuration"
     mkdir -p "$GADGET/functions/rndis.usb0"
-    ln -s "$GADGET/functions/rndis.usb0" "$GADGET/configs/c.1/"
-    ls /sys/class/udc > "$GADGET/UDC"
+    ln -sf "$GADGET/functions/rndis.usb0" "$GADGET/configs/c.1/"
+    printf '%s\n' "$udc" > "$GADGET/UDC"
+    for _ in $(seq 10); do
+        [ -d /sys/class/net/usb0 ] && break
+        sleep 0.5
+    done
     ip link set usb0 up 2>/dev/null || true
-    ip addr add 192.168.42.1/24 dev usb0 2>/dev/null || true
+    ip addr replace 192.168.42.1/24 dev usb0 2>/dev/null || true
 }
 down() {
     [ -d "$GADGET" ] || return 0
@@ -151,6 +176,12 @@ case "${1:-}" in
 esac
 GADGET
 chmod 0755 /usr/libexec/armada-usbgadget
+
+install -d /etc/NetworkManager/conf.d
+cat > /etc/NetworkManager/conf.d/99-armada-usbgadget.conf <<'EOF'
+[keyfile]
+unmanaged-devices=interface-name:usb0
+EOF
 
 cat > /usr/lib/systemd/system/armada-usbgadget.service <<'UNIT'
 [Unit]
@@ -187,11 +218,12 @@ for unit in \
     bootmac-fix-bluetooth.service \
     sheng-suspend-tuning.service \
     sheng-devauth.service \
+    qteesupplicant.service \
+    sfsconfig.service \
     xiaomi-charger-mode.service \
     xiaomi-sheng-thp.service \
     xiaomi-sheng-keyboard-helper-angle.service \
     xiaomi-mipps-auth.service \
-    adsprpcd-sensorspd.service \
     iio-sensor-proxy.service \
     sshd.service \
     armada-usbgadget.service; do

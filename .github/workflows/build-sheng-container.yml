@@ -20,7 +20,7 @@ on:
       kernel_branch:
         description: "sheng kernel branch or tag"
         type: string
-        default: "sheng-7.2.2"
+        default: "sheng-7.3.4"
       kernel_config:
         description: "Base config file under kernel-sheng/"
         type: string
