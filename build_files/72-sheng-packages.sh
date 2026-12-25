@@ -53,12 +53,19 @@ dnf5 -y --setopt=install_weak_deps=False install \
     python3-gobject \
     pulseaudio-utils
 
-# Replace Fedora's non-SSC iio-sensor-proxy with pocketblue's SSC build.
-dnf5 -y remove --no-autoremove iio-sensor-proxy 2>/dev/null || true
+# Replace Fedora's non-SSC iio-sensor-proxy with pocketblue's SSC build without
+# removing reverse dependencies (sddm, kwin, plasma-desktop, plasma-workspace).
+if rpm -q iio-sensor-proxy >/dev/null 2>&1; then
+    rpm -e --nodeps iio-sensor-proxy
+fi
 dnf5 -y --setopt=install_weak_deps=False \
     --setopt=fedora.excludepkgs=iio-sensor-proxy \
     --setopt=updates.excludepkgs=iio-sensor-proxy \
     install iio-sensor-proxy
+
+for must_keep in sddm kwin plasma-desktop plasma-workspace; do
+    rpm -q "${must_keep}" >/dev/null || { echo "ERROR: ${must_keep} was removed" >&2; exit 1; }
+done
 
 # ---- 3. Unpack COPR RPMs whose file layout overlaps Armada ------------------
 # xiaomi-sheng-firmware overlaps qcom-firmware/atheros-firmware paths;
@@ -114,8 +121,25 @@ cp -a "${WORK}/support/usr/." /usr/
 if [ -d "${WORK}/support/etc" ]; then
     cp -a "${WORK}/support/etc/." /etc/
 fi
-# Do not block ath12k_wifi7 loading if mnt-persist.mount fails.
-sed -i 's/^RequiresMountsFor=\/mnt\/persist/Wants=mnt-persist.mount\nAfter=mnt-persist.mount/' \
+# /mnt is a symlink to /var/mnt on fedora-bootc; systemd rejects non-canonical
+# Where=/mnt/persist, so install the mount unit at /var/mnt/persist instead.
+rm -f /usr/lib/systemd/system/mnt-persist.mount
+cat > /usr/lib/systemd/system/var-mnt-persist.mount <<'EOF'
+[Unit]
+Description=Xiaomi Pad 6S Pro persist partition (read-only)
+
+[Mount]
+What=/dev/disk/by-partlabel/persist
+Where=/var/mnt/persist
+Type=ext4
+Options=ro,noload,nosuid,nodev,noexec,x-systemd.device-timeout=10s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# Do not block ath12k_wifi7 loading if var-mnt-persist.mount fails.
+sed -i 's|^RequiresMountsFor=/mnt/persist|Wants=var-mnt-persist.mount\nAfter=var-mnt-persist.mount|' \
     /usr/lib/systemd/system/sheng-wlan.service
 # Create /mnt/persist, /odm, and /mnt/vendor symlinks at boot via tmpfiles.d so bootc container lint stays clean.
 cat > /usr/lib/tmpfiles.d/sheng-paths.conf <<'EOF'
@@ -177,6 +201,15 @@ esac
 GADGET
 chmod 0755 /usr/libexec/armada-usbgadget
 
+install -d /etc/systemd/network
+cat > /etc/systemd/network/10-armada-usbgadget.link <<'EOF'
+[Match]
+OriginalName=usb0
+
+[Link]
+NamePolicy=keep
+EOF
+
 install -d /etc/NetworkManager/conf.d
 cat > /etc/NetworkManager/conf.d/99-armada-usbgadget.conf <<'EOF'
 [keyfile]
@@ -212,7 +245,7 @@ chmod 0755 /usr/bin/steam-now
 
 # ---- 5. Enable sheng services and relax SELinux for container export --------
 for unit in \
-    mnt-persist.mount \
+    var-mnt-persist.mount \
     qbootctl.service \
     sheng-wlan.service \
     bootmac-fix-bluetooth.service \
