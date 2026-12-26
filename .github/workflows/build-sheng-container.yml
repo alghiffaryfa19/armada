@@ -37,11 +37,15 @@ on:
         description: "Also export boot_b.img and rootfs.img after building the container"
         type: boolean
         default: true
-      root_partition:
-        description: "Root partition for flashable export (userdata = single boot, linux = dual boot)"
+      boot_mode:
+        description: "Boot mode for flashable export (single = userdata, dual = custom/linux partition)"
         type: choice
-        options: [userdata, linux]
-        default: userdata
+        options: [single, dual]
+        default: single
+      dual_partition:
+        description: "Root partition label used when boot_mode is dual (default: linux)"
+        type: string
+        default: "linux"
       console_mode:
         description: "Kernel console verbosity for flashable export"
         type: choice
@@ -356,6 +360,7 @@ jobs:
     uses: ./.github/workflows/build-sheng-flashable.yml
     with:
       container_ref: ${{ needs.container.outputs.container_ref }}
-      root_partition: ${{ inputs.root_partition }}
+      boot_mode: ${{ inputs.boot_mode }}
+      dual_partition: ${{ inputs.dual_partition }}
       console_mode: ${{ inputs.console_mode }}
       publish_release: ${{ inputs.publish_release }}

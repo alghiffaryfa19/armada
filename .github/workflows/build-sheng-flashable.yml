@@ -13,11 +13,15 @@ on:
         description: "Armada sheng container image ref (empty = ghcr.io/<owner>/<repo>:sheng-latest)"
         type: string
         default: ""
-      root_partition:
-        description: "Root partition (userdata = single boot, linux = dual boot)"
+      boot_mode:
+        description: "Boot mode: single (PARTLABEL=userdata) or dual (custom partition, default linux)"
         type: choice
-        options: [userdata, linux]
-        default: userdata
+        options: [single, dual]
+        default: single
+      dual_partition:
+        description: "Root partition label used when boot_mode is dual (default: linux)"
+        type: string
+        default: "linux"
       console_mode:
         description: "quiet = armada splash; verbose = loglevel=7 console"
         type: choice
@@ -32,9 +36,12 @@ on:
       container_ref:
         type: string
         default: ""
-      root_partition:
+      boot_mode:
         type: string
-        default: userdata
+        default: single
+      dual_partition:
+        type: string
+        default: "linux"
       console_mode:
         type: string
         default: quiet
@@ -43,12 +50,12 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.root_partition }}-${{ github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ inputs.boot_mode }}-${{ github.ref || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   export:
-    name: Export sheng ABL flashable (${{ inputs.root_partition }})
+    name: Export sheng ABL flashable (${{ inputs.boot_mode }})
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: write
@@ -72,9 +79,50 @@ jobs:
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
 
+      - name: Resolve boot mode and kernel cmdline
+        id: boot
+        env:
+          BOOT_MODE: ${{ inputs.boot_mode }}
+          DUAL_PARTITION: ${{ inputs.dual_partition }}
+          CONSOLE_MODE: ${{ inputs.console_mode }}
+        run: |
+          set -euo pipefail
+          # Explicit root cmdline matching alghiffaryfa19/Linux-xiaomi-sheng.
+          case "${BOOT_MODE}" in
+            single)
+              ROOT_PART="userdata"
+              BASE_CMDLINE="root=PARTLABEL=userdata rootwait rw fsck.repair=yes"
+              ;;
+            dual)
+              if [ -z "${DUAL_PARTITION}" ] || ! [[ "${DUAL_PARTITION}" =~ ^[A-Za-z0-9_-]+$ ]]; then
+                echo "::error::Invalid dual_partition '${DUAL_PARTITION}' (use letters, digits, '_' or '-')"
+                exit 1
+              fi
+              ROOT_PART="${DUAL_PARTITION}"
+              BASE_CMDLINE="root=PARTLABEL=${ROOT_PART} rootwait rw fsck.repair=yes"
+              ;;
+            *)
+              echo "::error::Unsupported boot_mode '${BOOT_MODE}' (expected single or dual)"
+              exit 1
+              ;;
+          esac
+
+          CMDLINE="${BASE_CMDLINE} console=tty0 udmabuf.size_limit_mb=256 allow_mismatched_32bit_el0 psi=1 cgroup_disable=pressure cgroup.memory=nokmem,nosocket cpufreq.default_governor=schedutil swiotlb=8192"
+          if [ "${CONSOLE_MODE}" = "quiet" ]; then
+            CMDLINE="${CMDLINE} quiet loglevel=3"
+          else
+            CMDLINE="${CMDLINE} loglevel=7"
+          fi
+
+          echo "root_part=${ROOT_PART}" >> "${GITHUB_OUTPUT}"
+          echo "cmdline=${CMDLINE}" >> "${GITHUB_OUTPUT}"
+          echo "Boot mode: ${BOOT_MODE} -> PARTLABEL=${ROOT_PART}"
+          echo "Cmdline: ${CMDLINE}"
+
       - name: Export boot_b.img and rootfs.img
         env:
-          ROOT_PART: ${{ inputs.root_partition }}
+          ROOT_PART: ${{ steps.boot.outputs.root_part }}
+          BOOT_CMDLINE: ${{ steps.boot.outputs.cmdline }}
           MODE: ${{ inputs.console_mode }}
           INPUT_REF: ${{ inputs.container_ref }}
         run: |
@@ -85,7 +133,8 @@ jobs:
             REPO_NAME="${{ github.event.repository.name }}"
             REF="ghcr.io/${OWNER}/${REPO_NAME,,}:sheng-latest"
           fi
-          sudo bash .github/scripts/armada-export-flashable.sh \
+          sudo env BOOT_CMDLINE="${BOOT_CMDLINE}" \
+            bash .github/scripts/armada-export-flashable.sh \
             "${REF}" "${GITHUB_WORKSPACE}/output" "${ROOT_PART}" "${MODE}" "sm8550-xiaomi-sheng"
           sudo chown -R "$(id -u):$(id -g)" output
           ls -lh output/
@@ -93,7 +142,7 @@ jobs:
       - name: Upload flashable artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: armada-sheng-${{ inputs.root_partition }}-flashable
+          name: armada-sheng-${{ inputs.boot_mode }}-${{ steps.boot.outputs.root_part }}-flashable
           path: output/*
           if-no-files-found: error
           retention-days: 14
@@ -124,12 +173,13 @@ jobs:
         if: ${{ inputs.publish_release == true || inputs.publish_release == 'true' }}
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          tag_name: sheng-flashable-${{ inputs.root_partition }}
-          name: "Armada Xiaomi Pad 6S Pro (sheng) - ${{ inputs.root_partition }} (stock ABL)"
+          tag_name: sheng-flashable-${{ inputs.boot_mode }}-${{ steps.boot.outputs.root_part }}
+          name: "Armada Xiaomi Pad 6S Pro (sheng) - ${{ inputs.boot_mode }} boot (${{ steps.boot.outputs.root_part }}, stock ABL)"
           body: |
             Stock Android Bootloader (ABL) fastboot build for Xiaomi Pad 6S Pro (`sheng`).
 
-            - Root partition: `${{ inputs.root_partition }}`
+            - Boot mode: `${{ inputs.boot_mode }}` (`PARTLABEL=${{ steps.boot.outputs.root_part }}`)
+            - Cmdline: `${{ steps.boot.outputs.cmdline }}`
             - Boot image: `boot_b.img` (Android header-v0, 4096-byte pages)
             - Rootfs: `rootfs.img.part.*` (merge with `merge-rootfs.sh` or `merge-rootfs.bat`)
             - Flash: run `./flash.sh` or `flash.bat` in fastboot mode

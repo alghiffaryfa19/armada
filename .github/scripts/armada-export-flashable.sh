@@ -16,10 +16,10 @@ MODE="${4:-quiet}"
 DEVICE="${5:-${ARMADA_DEVICE:-sm8550-xiaomi-sheng}}"
 IMG_SIZE="${IMG_SIZE:-16G}"
 
-case "${ROOT_PART}" in
-    userdata|linux) ;;
-    *) echo "ERROR: unsupported root partition '${ROOT_PART}' (expected userdata or linux)" >&2; exit 1 ;;
-esac
+if [ -z "${ROOT_PART}" ] || ! [[ "${ROOT_PART}" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "ERROR: invalid root partition '${ROOT_PART}' (use letters, digits, '_' or '-')" >&2
+    exit 1
+fi
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 DEV_LIB="${REPO}/system_files/usr/lib/armada"
@@ -115,11 +115,15 @@ DTB="${MNT}/usr/lib/modules/${KVER}/dtb/qcom/${DEVICE_DTB}.dtb"
 [ -f "${INITRD}" ] || { echo "ERROR: missing initramfs: ${INITRD}" >&2; exit 1; }
 [ -f "${DTB}" ] || { echo "ERROR: missing DTB: ${DTB}" >&2; exit 1; }
 
-CMDLINE="root=PARTLABEL=${ROOT_PART} rw rootwait fsck.repair=yes console=tty0 udmabuf.size_limit_mb=256 allow_mismatched_32bit_el0 psi=1 cgroup_disable=pressure cgroup.memory=nokmem,nosocket cpufreq.default_governor=schedutil swiotlb=8192"
-if [ "${MODE}" = "quiet" ]; then
-    CMDLINE="${CMDLINE} quiet loglevel=3"
+if [ -n "${BOOT_CMDLINE:-}" ]; then
+    CMDLINE="${BOOT_CMDLINE}"
 else
-    CMDLINE="${CMDLINE} loglevel=7"
+    CMDLINE="root=PARTLABEL=${ROOT_PART} rootwait rw fsck.repair=yes console=tty0 udmabuf.size_limit_mb=256 allow_mismatched_32bit_el0 psi=1 cgroup_disable=pressure cgroup.memory=nokmem,nosocket cpufreq.default_governor=schedutil swiotlb=8192"
+    if [ "${MODE}" = "quiet" ]; then
+        CMDLINE="${CMDLINE} quiet loglevel=3"
+    else
+        CMDLINE="${CMDLINE} loglevel=7"
+    fi
 fi
 
 if [ "${#CMDLINE}" -gt "${DEVICE_CMDLINE_MAX}" ]; then

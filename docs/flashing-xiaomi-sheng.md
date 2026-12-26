@@ -27,8 +27,8 @@ Xiaomi Android Bootloader (ABL). No U-Boot, OpenABL, or UEFI ESP is needed.
 1. Open the **Actions** tab and select **Build sheng container**
    (`.github/workflows/build-sheng-container.yml`).
 2. Click **Run workflow**:
-   - `root_partition`: choose `userdata` (single boot, replaces Android) or
-     `linux` (dual boot, requires a `linux` partition created in TWRP with
+   - `boot_mode`: choose `single` (`root=PARTLABEL=userdata rootwait rw fsck.repair=yes`, replaces Android) or
+     `dual` (`root=PARTLABEL=linux rootwait rw fsck.repair=yes`, requires a `linux` partition created in TWRP with
      `parted`).
    - `export_flashable`: keep `true` to automatically export `boot_b.img` and
      `rootfs.img` once the container build finishes.
